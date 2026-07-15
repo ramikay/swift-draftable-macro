@@ -33,7 +33,7 @@ draft.validated()   // User(id: 42, name: "Ada", email: nil, roles: [])
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ramikay/Draftable.git", from: "1.0.0"),
+    .package(url: "https://github.com/ramikay/swift-draftable-macro.git", from: "1.0.0"),
 ]
 ```
 
