@@ -9,6 +9,8 @@ public enum DraftableMacro: MemberMacro {
         "Codable", "Decodable", "Encodable", "Equatable", "Hashable", "Sendable"
     ]
 
+    static let codingProtocols: Set<String> = ["Codable", "Decodable", "Encodable"]
+
     public static func expansion(
         of node: AttributeSyntax,
         providingMembersOf declaration: some DeclGroupSyntax,
@@ -75,9 +77,16 @@ public enum DraftableMacro: MemberMacro {
         let conformances = structDecl.mirroredConformances
         let inheritance = conformances.isEmpty ? "" : ": " + conformances.joined(separator: ", ")
 
+        // The draft carries properties the type's own `CodingKeys` deliberately leaves out, so it has to code
+        // through that same list: synthesizing keys from the draft's own properties would publish a different
+        // shape, and would fail outright on anything the type omitted precisely because it isn't codable.
+        let forwardsCodingKeys = structDecl.declaresCodingKeys
+            && conformances.contains { codingProtocols.contains($0.unqualified) }
+        let codingKeys = forwardsCodingKeys ? "typealias CodingKeys = \(typeName).CodingKeys\n\n    " : ""
+
         let draft: DeclSyntax = """
         public struct Draft\(raw: inheritance) {
-            \(raw: fieldLines.joined(separator: "\n    "))
+            \(raw: codingKeys)\(raw: fieldLines.joined(separator: "\n    "))
 
             public init() {}
 
@@ -100,6 +109,19 @@ private extension DeclGroupSyntax {
         inheritanceClause?.inheritedTypes
             .map { $0.type.trimmedDescription }
             .filter { DraftableMacro.mirrorable.contains($0.unqualified) } ?? []
+    }
+
+    /// Whether the type nests its own `CodingKeys`, as an enum or as an alias to one.
+    var declaresCodingKeys: Bool {
+        memberBlock.members.contains { member in
+            if let enumDecl = member.decl.as(EnumDeclSyntax.self) {
+                return enumDecl.name.text == "CodingKeys"
+            }
+            if let alias = member.decl.as(TypeAliasDeclSyntax.self) {
+                return alias.name.text == "CodingKeys"
+            }
+            return false
+        }
     }
 }
 

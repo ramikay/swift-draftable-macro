@@ -4,6 +4,7 @@
 ///
 /// The draft mirrors whichever of `Codable`, `Decodable`, `Encodable`, `Equatable`, `Hashable` and `Sendable`
 /// the type itself declares — the conformances the compiler can derive from the draft's own properties — and
-/// nothing else.
+/// nothing else. When the type nests a `CodingKeys`, the draft codes through that same list, so a draft and the
+/// value it validates into publish identical keys.
 @attached(member, names: named(Draft))
 public macro Draftable() = #externalMacro(module: "DraftableMacros", type: "DraftableMacro")

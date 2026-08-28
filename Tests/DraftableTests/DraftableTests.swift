@@ -1,4 +1,5 @@
 import Draftable
+import Foundation
 import Testing
 
 // A sample value type that exercises each property kind `@Draftable` treats
@@ -9,6 +10,27 @@ struct Contact: Equatable {
     var name: String         // required  → optional in Draft, guarded by validated()
     var nickname: String?    // optional  → carried through unchanged
     var tags: [String] = []  // defaulted → carried through, keeps its default
+}
+
+/// Codes a subset of itself: `blob` is an extraction artifact that travels beside the JSON rather than in it,
+/// and `Marker` isn't `Codable` at all — so neither appears in `CodingKeys`, and the draft has to inherit that
+/// list rather than synthesize one from its own properties.
+@Draftable
+struct Record: Codable, Equatable {
+    var reference: String
+    var issued: Date
+    var note: String?
+    var blob: Data?
+    var marker: Marker = .unset
+
+    enum CodingKeys: String, CodingKey {
+        case reference, issued, note
+    }
+}
+
+enum Marker: Equatable {
+    case unset
+    case set
 }
 
 @Draftable
@@ -63,6 +85,35 @@ struct DraftableTests {
         draft.tags = ["navy", "compilers"]
 
         #expect(draft.validated() == Contact(id: 1, name: "Grace", nickname: "Amazing Grace", tags: ["navy", "compilers"]))
+    }
+
+    @Test("A draft codes through the type's own CodingKeys, so both publish the same shape")
+    func draftSharesTheTypesCodingKeys() throws {
+        var draft = Record.Draft()
+        draft.reference = "R-1"
+        draft.issued = Date(timeIntervalSince1970: 0)
+        draft.note = "kept"
+        draft.blob = Data([0xFF])   // an artifact: excluded from the keys, so it must not reach the JSON
+
+        let data = try JSONEncoder().encode(draft)
+        let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(Set(object.keys) == ["reference", "issued", "note"])
+
+        let record = try #require(draft.validated())
+        let canonical = try #require(JSONSerialization.jsonObject(with: try JSONEncoder().encode(record)) as? [String: Any])
+        #expect(Set(object.keys) == Set(canonical.keys))
+    }
+
+    @Test("A draft decodes back, leaving the excluded properties untouched")
+    func draftRoundTrips() throws {
+        var draft = Record.Draft()
+        draft.reference = "R-2"
+        draft.issued = Date(timeIntervalSince1970: 0)
+
+        let decoded = try JSONDecoder().decode(Record.Draft.self, from: try JSONEncoder().encode(draft))
+        #expect(decoded.reference == "R-2")
+        #expect(decoded.blob == nil)
+        #expect(decoded.marker == .unset)
     }
 
     @Test("A hashable type yields a hashable draft")
