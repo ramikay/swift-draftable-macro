@@ -2,6 +2,13 @@ import SwiftSyntax
 import SwiftSyntaxMacros
 
 public enum DraftableMacro: MemberMacro {
+    /// The conformances a generated `Draft` can honour: the compiler synthesizes each of these from the draft's
+    /// own stored properties, or — for `Sendable` — derives it. Anything else the annotated type conforms to is
+    /// its author's own to satisfy, and cannot be mirrored onto a type they never wrote.
+    static let mirrorable: Set<String> = [
+        "Codable", "Decodable", "Encodable", "Equatable", "Hashable", "Sendable"
+    ]
+
     public static func expansion(
         of node: AttributeSyntax,
         providingMembersOf declaration: some DeclGroupSyntax,
@@ -65,8 +72,11 @@ public enum DraftableMacro: MemberMacro {
             ? ""
             : "guard " + requiredNames.map { "let \($0)" }.joined(separator: ", ") + " else { return nil }\n            "
 
+        let conformances = structDecl.mirroredConformances
+        let inheritance = conformances.isEmpty ? "" : ": " + conformances.joined(separator: ", ")
+
         let draft: DeclSyntax = """
-        public struct Draft: Equatable, Sendable {
+        public struct Draft\(raw: inheritance) {
             \(raw: fieldLines.joined(separator: "\n    "))
 
             public init() {}
@@ -80,6 +90,23 @@ public enum DraftableMacro: MemberMacro {
         """
 
         return [draft]
+    }
+}
+
+private extension DeclGroupSyntax {
+    /// The type's own conformances, narrowed to the ones a generated draft can carry. Kept as written, so
+    /// `Swift.Equatable` is matched by its last component and re-emitted qualified.
+    var mirroredConformances: [String] {
+        inheritanceClause?.inheritedTypes
+            .map { $0.type.trimmedDescription }
+            .filter { DraftableMacro.mirrorable.contains($0.unqualified) } ?? []
+    }
+}
+
+private extension String {
+    /// The last component of a dotted type name — `Swift.Equatable` names the same protocol as `Equatable`.
+    var unqualified: String {
+        split(separator: ".").last.map(String.init) ?? self
     }
 }
 
