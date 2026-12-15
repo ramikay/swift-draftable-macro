@@ -3,7 +3,7 @@ import CompilerPluginSupport
 import PackageDescription
 
 let package = Package(
-    name: "Draftable",
+    name: "swift-draftable-macro",
     platforms: [
         .iOS("13.0"),
         .macOS("10.15"),
