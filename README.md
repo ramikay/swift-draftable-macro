@@ -37,7 +37,16 @@ dependencies: [
 ]
 ```
 
-Then add `Draftable` to your target's dependencies.
+Then add the `Draftable` product to your target's dependencies:
+
+```swift
+.target(
+    name: "MyTarget",
+    dependencies: [
+        .product(name: "Draftable", package: "swift-draftable-macro"),
+    ]
+),
+```
 
 ## Requirements
 
